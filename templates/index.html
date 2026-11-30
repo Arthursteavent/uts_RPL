@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}PantauPangan - Dashboard Harga Pangan Realtime{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Top Headline & Level Tabs -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Harga Pangan Nasional</h1>
+            <p class="text-xs text-slate-500 mt-0.5" id="surveyDateBadge">Data real-time Badan Pangan Nasional</p>
+        </div>
+
+        <!-- Level Selector Tabs -->
+        <div class="inline-flex p-1 bg-slate-200/80 rounded-xl text-xs font-bold" id="levelTabs">
+            <button type="button" data-level="1" class="level-tab-btn px-4 py-2 rounded-lg bg-white text-slate-900 shadow-xs transition-all">
+                Produsen
+            </button>
+            <button type="button" data-level="2" class="level-tab-btn px-4 py-2 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+                Grosir
+            </button>
+            <button type="button" data-level="3" class="level-tab-btn px-4 py-2 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+                Konsumen
+            </button>
+        </div>
+    </div>
+
+    <!-- Alert Fallback (Hidden unless offline) -->
+    <div id="statusAlert" class="hidden p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs">
+        <span class="font-bold" id="statusAlertTitle">Status Cadangan:</span>
+        <span id="statusAlertMsg" class="ml-1"></span>
+    </div>
+
+    <!-- 3 Clean KPI Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Card 1: Rata-rata Harga -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Rata-rata Harga</span>
+            <div class="mt-2 flex items-baseline gap-2">
+                <span id="kpiAvgPrice" class="text-2xl font-black text-slate-900">-</span>
+                <span id="kpiAvgChangeBadge" class="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">-</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-1"><span id="kpiTotal">0</span> komoditas terpantau</p>
+        </div>
+
+        <!-- Card 2: Kenaikan Tertinggi -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+            <span class="text-xs font-bold text-rose-500 uppercase tracking-wider">Kenaikan Tertinggi</span>
+            <div class="mt-2">
+                <div id="kpiTopGainerName" class="text-base font-extrabold text-slate-900 truncate">-</div>
+                <div class="flex items-baseline gap-2 mt-0.5">
+                    <span id="kpiTopGainerValue" class="text-xl font-black text-rose-600">-</span>
+                    <span id="kpiTopGainerPrice" class="text-xs text-slate-400 truncate">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 3: Penurunan Tertinggi -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+            <span class="text-xs font-bold text-emerald-500 uppercase tracking-wider">Penurunan Tertinggi</span>
+            <div class="mt-2">
+                <div id="kpiTopLoserName" class="text-base font-extrabold text-slate-900 truncate">-</div>
+                <div class="flex items-baseline gap-2 mt-0.5">
+                    <span id="kpiTopLoserValue" class="text-xl font-black text-emerald-600">-</span>
+                    <span id="kpiTopLoserPrice" class="text-xs text-slate-400 truncate">-</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Collapsible Chart Section (Clean & Optional) -->
+    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
+        <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Grafik Perbandingan Harga</h3>
+            <button id="toggleChartBtn" class="text-xs font-bold text-emerald-600 hover:text-emerald-700">
+                Sembunyikan Grafik
+            </button>
+        </div>
+        <div id="chartContainer" class="relative h-60">
+            <canvas id="priceComparisonChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+        <!-- Search Input -->
+        <div class="relative w-full sm:flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input 
+                type="text" 
+                id="searchInput" 
+                placeholder="Cari komoditas (misal: beras, cabai, telur)..." 
+                class="w-full pl-10 pr-8 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:border-emerald-500 transition-all placeholder:text-slate-400"
+            />
+            <button id="clearSearchBtn" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+        </div>
+
+        <!-- Filter & Sort Dropdowns -->
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+            <select id="trendFilter" class="w-1/2 sm:w-auto py-2 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white focus:outline-none">
+                <option value="all">Semua Tren</option>
+                <option value="up">Harga Naik</option>
+                <option value="down">Harga Turun</option>
+                <option value="flat">Stabil</option>
+            </select>
+
+            <select id="sortFilter" class="w-1/2 sm:w-auto py-2 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white focus:outline-none">
+                <option value="name_asc">Nama (A-Z)</option>
+                <option value="price_desc">Harga Tertinggi</option>
+                <option value="price_asc">Harga Terendah</option>
+                <option value="change_desc">Kenaikan % Terbesar</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Commodity Cards Grid -->
+    <div id="cardGridView" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <!-- Rendered dynamically -->
+    </div>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="hidden py-12 text-center bg-white rounded-2xl border border-slate-200">
+        <p class="text-xs font-bold text-slate-600">Komoditas tidak ditemukan</p>
+        <button id="resetFilterBtn" class="mt-2 text-xs font-bold text-emerald-600 hover:underline">
+            Reset Pencarian
+        </button>
+    </div>
+
+</div>
+
+<!-- Modal Detail Komoditas (Clean & Simple) -->
+<div id="detailModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl border border-slate-100 relative">
+        <button id="closeModalBtn" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+
+        <div class="flex items-center gap-3 mb-4">
+            <div class="w-12 h-12 rounded-xl bg-slate-100 p-2 flex items-center justify-center">
+                <img id="modalIcon" src="" alt="" class="w-full h-full object-contain">
+            </div>
+            <div>
+                <h3 id="modalName" class="text-base font-extrabold text-slate-900">Nama</h3>
+                <p id="modalUnit" class="text-xs text-slate-400">Satuan resmi: Rp/kg</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-100 text-center mb-4">
+            <div>
+                <span class="text-[11px] text-slate-400 font-medium">Kemarin</span>
+                <p id="modalYesterday" class="text-sm font-bold text-slate-600 mt-0.5">Rp 0</p>
+            </div>
+            <div>
+                <span class="text-[11px] text-slate-400 font-medium">Hari Ini</span>
+                <p id="modalToday" class="text-base font-extrabold text-slate-900 mt-0.5">Rp 0</p>
+            </div>
+        </div>
+
+        <div class="space-y-2 text-xs mb-5">
+            <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <span class="text-slate-400">Selisih:</span>
+                <span id="modalGapNominal" class="font-bold">Rp 0</span>
+            </div>
+            <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <span class="text-slate-400">Perubahan:</span>
+                <span id="modalGapPercent" class="font-bold">0.00%</span>
+            </div>
+            <div class="flex justify-between py-1.5">
+                <span class="text-slate-400">Status Tren:</span>
+                <span id="modalDirection" class="font-bold uppercase">Stabil</span>
+            </div>
+        </div>
+
+        <button id="modalCloseActionBtn" class="w-full py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition-all">
+            Tutup
+        </button>
+    </div>
+</div>
+
+<!-- Embedded Bootstrap Initial Data -->
+{% if initial_data_json %}
+<script id="initialData" type="application/json">
+{{ initial_data_json|safe }}
+</script>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/app.js"></script>
+{% endblock %}
